@@ -90,6 +90,65 @@ def convert(exporter, scene, context=None, engine=None):
 
         # ML HERO global spectral mode
         definitions["path.mlhero.enable"] = config.ml_hero_enable
+        method = config.ml_hero_caustics_method
+        legacy = config.get("ml_hero_caustics_method") is None
+        mnee = config.ml_hero_mnee_eye if legacy else method == "MNEE"
+        # 15sw: rendered CPU viewports also run the Hero eye caustics solvers.
+        cpu_caustics = luxcore_engine == "PATHCPU" or (
+            luxcore_engine == "RTPATHCPU" and not in_material_shading_mode
+        )
+        definitions["path.mlhero.mnee.eye.enable"] = bool(
+            cpu_caustics and config.ml_hero_enable and mnee
+        )
+        definitions["path.mlhero.sms.startattempts"] = config.ml_hero_sms_start_attempts
+        definitions["path.mlhero.mnee.maxchainlength"] = config.ml_hero_mnee_max_chain
+        sms_film_key = "path.mlhero.sms.film.enable"
+        sms_mis_key = "path.mlhero.sms.mis.enable"
+        sms_available = (
+            cpu_caustics
+            and config.ml_hero_enable
+            and not definitions.get("path.hybridbackforward.enable", False)
+            and (is_viewport_render or not config.photongi.enabled)
+        )
+        if legacy:
+            sms_film = scene.get(sms_film_key, False) is True
+            sms_mis = scene.get(sms_mis_key, False) is True
+        else:
+            sms_film = method == "SMS" and config.ml_hero_sms_isolated_film
+            sms_mis = method == "SMS"
+        definitions[sms_film_key] = sms_available and sms_film and not is_viewport_render
+        definitions[sms_mis_key] = sms_available and (sms_mis or definitions[sms_film_key])
+        definitions["path.mlhero.sms.guiding.enable"] = (
+            luxcore_engine == "PATHCPU"
+            and not is_viewport_render
+            and definitions[sms_mis_key]
+            and method == "SMS"
+            and config.ml_hero_sms_guiding
+        )
+        sms_length = config.ml_hero_sms_chain_length
+        definitions["path.mlhero.sms.diagnostic.chainlength"] = (
+            sms_length
+            if (
+                config.ml_hero_diagnostics
+                and config.ml_hero_sms_probe
+                and (definitions["path.mlhero.mnee.eye.enable"] or definitions[sms_mis_key])
+                and not definitions.get("path.hybridbackforward.enable", False)
+                and not config.photongi.enabled
+                and sms_length % 2 == 0
+            )
+            else 0
+        )
+        definitions["path.mlhero.mnee.meshmis.enable"] = bool(
+            definitions["path.mlhero.mnee.eye.enable"]
+            and not definitions.get("path.hybridbackforward.enable", False)
+            and config.ml_hero_mnee_mis
+        )
+        definitions["path.mlhero.mnee.hybridaudit.enable"] = bool(
+            luxcore_engine == "PATHCPU"
+            and definitions.get("path.hybridbackforward.enable", False)
+            and config.ml_hero_enable
+            and config.ml_hero_mnee_hybrid_audit
+        )
         definitions["path.mlhero.hybridmis.rawexperiment"] = bool(
             luxcore_engine == "PATHCPU"
             and definitions.get("path.hybridbackforward.enable", False)
@@ -104,8 +163,7 @@ def convert(exporter, scene, context=None, engine=None):
         )
         # 15ft: final and viewport export share this explicit experimental switch.
         definitions["path.mlhero.rr.glassetaexperiment"] = bool(
-            (luxcore_engine == "BIDIRCPU" or
-                (luxcore_engine == "PATHCPU" and not definitions.get("path.hybridbackforward.enable", False)))
+            (luxcore_engine == "BIDIRCPU" or luxcore_engine == "PATHCPU")
             and config.ml_hero_enable
             and int(config.ml_hero_wavelength_count) > 1
             and config.ml_hero_rr_glass_eta_experiment

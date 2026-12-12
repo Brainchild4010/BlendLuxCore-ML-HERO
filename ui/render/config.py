@@ -98,6 +98,35 @@ class LUXCORE_RENDER_PT_ml_hero(RenderButtonsPanel, Panel):
             layout.label(text="Mode: LuxCore Standard")
 
 
+class LUXCORE_RENDER_PT_ml_hero_caustics(RenderButtonsPanel, Panel):
+    COMPAT_ENGINES = {"LUXCORE"}
+    bl_label = "Caustics"
+    bl_parent_id = "LUXCORE_RENDER_PT_ml_hero"
+
+    def draw(self, context):
+        layout = self.layout
+        config = context.scene.luxcore.config
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+
+        col = layout.column()
+        col.enabled = (
+            config.ml_hero_enable
+            and config.engine == "PATH"
+            and config.device == "CPU"
+            and not config.path.hybridbackforward_enable
+            and not config.photongi.enabled
+        )
+        col.prop(config, "ml_hero_caustics_method")
+        method = config.ml_hero_caustics_method
+        if method in {"MNEE", "LEGACY"}:
+            col.prop(config, "ml_hero_mnee_max_chain", text="MNEE Max Chain Length" if method == "LEGACY" else "Max Chain Length")
+        if method in {"SMS", "LEGACY"}:
+            col.prop(config, "ml_hero_sms_start_attempts")
+        if method == "SMS":
+            col.prop(config, "ml_hero_sms_guiding")
+
+
 class LUXCORE_RENDER_PT_ml_hero_diagnostics(RenderButtonsPanel, Panel):
     COMPAT_ENGINES = {"LUXCORE"}
     bl_label = "ML HERO Diagnostics"
@@ -118,6 +147,30 @@ class LUXCORE_RENDER_PT_ml_hero_diagnostics(RenderButtonsPanel, Panel):
         col.prop(config, "ml_hero_current_diagnostics", text="Current Diagnostics")
         col.prop(config, "ml_hero_legacy_diagnostics", text="Legacy Diagnostics")
         col.prop(config, "ml_hero_heavy_diagnostics", text="Heavy Diagnostics")
+
+        method = config.ml_hero_caustics_method
+        available = (
+            config.engine == "PATH"
+            and config.device == "CPU"
+            and config.ml_hero_enable
+            and not config.path.hybridbackforward_enable
+            and not config.photongi.enabled
+        )
+        row = layout.row()
+        row.enabled = available and method in {"MNEE", "LEGACY"}
+        row.prop(config, "ml_hero_mnee_mis")
+
+        probe = layout.column()
+        probe.enabled = available and config.ml_hero_diagnostics and method != "OFF"
+        if method == "SMS" and config.get("ml_hero_caustics_method") is not None:
+            row = layout.row()
+            row.enabled = available
+            row.prop(config, "ml_hero_sms_isolated_film")
+        probe.prop(config, "ml_hero_sms_probe")
+        if config.ml_hero_sms_probe:
+            probe.prop(config, "ml_hero_sms_chain_length")
+            if config.ml_hero_sms_chain_length % 2:
+                probe.label(text="Enter an even number of glass interfaces", icon="ERROR")
 
         info = layout.box()
         info.label(text="Current: lightweight active research checks", icon="INFO")
@@ -193,21 +246,22 @@ class LUXCORE_RENDER_PT_lightpaths_bounces(RenderButtonsPanel, Panel):
             col.separator()
             col.prop(config, "bidir_rr_depth", text="Russian Roulette Start Depth")
             col.prop(config, "bidir_rr_cap", text="Russian Roulette Survival Limit")
-        # 15fz: CPU PATH supports both experiments; GPU and tiled PATH pending.
-        supports_spectral_rr = (
+        # Camera / Eye Glass RR follows the selected CPU engine. Material RR
+        # remains unavailable on the PATH hybrid eye side for now.
+        supports_spectral_glass_rr = (
             (config.engine == "BIDIR" and config.bidir_device == "CPU")
             or (config.engine == "PATH" and config.device == "CPU"
-                and not config.use_tiles and not config.path.hybridbackforward_enable)
+                and not config.use_tiles)
         )
-        spectral_rr_enabled = (
-            supports_spectral_rr
+        spectral_glass_rr_enabled = (
+            supports_spectral_glass_rr
             and config.ml_hero_enable
             and int(config.ml_hero_wavelength_count) > 1
         )
         glass_box = col.box()
         glass_box.label(text="Spectral Glass RR (Experimental)")
         row = glass_box.row()
-        row.enabled = spectral_rr_enabled
+        row.enabled = spectral_glass_rr_enabled
         row.prop(config, "ml_hero_rr_glass_eta_experiment")
 
         supports_lighttracing_glass_rr = (
@@ -231,11 +285,20 @@ class LUXCORE_RENDER_PT_lightpaths_bounces(RenderButtonsPanel, Panel):
         if config.path.hybridbackforward_enable and not supports_lighttracing_glass_rr:
             glass_box.label(text="Light-Tracing RR requires CPU PATH and multiple wavelengths", icon="INFO")
 
+        supports_spectral_material_rr = (
+            supports_spectral_glass_rr
+            and not (config.engine == "PATH" and config.path.hybridbackforward_enable)
+        )
+        spectral_material_rr_enabled = (
+            supports_spectral_material_rr
+            and config.ml_hero_enable
+            and int(config.ml_hero_wavelength_count) > 1
+        )
         row = col.row()
-        row.enabled = spectral_rr_enabled
+        row.enabled = spectral_material_rr_enabled
         row.prop(config, "ml_hero_rr_material_experiment",
                  text="Spectral Material RR (Experimental)")
-        if not supports_spectral_rr and not config.path.hybridbackforward_enable:
+        if not supports_spectral_glass_rr and not config.path.hybridbackforward_enable:
             col.label(text="Not available in this engine yet", icon="INFO")
 
 
@@ -282,6 +345,10 @@ class LUXCORE_RENDER_PT_add_light_tracing(RenderButtonsPanel, Panel):
         else:
             layout.prop(config.path, "hybridbackforward_lightpartition_opencl")
         layout.prop(config.path, "hybridbackforward_glossinessthresh")
+
+        row = layout.row()
+        row.enabled = config.device == "CPU" and config.ml_hero_enable
+        row.prop(config, "ml_hero_mnee_hybrid_audit")
 
         row = layout.row()
         row.enabled = config.device == "CPU"

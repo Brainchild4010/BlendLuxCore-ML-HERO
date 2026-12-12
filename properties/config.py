@@ -419,6 +419,15 @@ class LuxCoreConfigImageResizePolicy(PropertyGroup):
         return utils.luxutils.create_props(prefix, definitions)
 
 
+_CAUSTICS_METHOD_ITEMS = (
+    ("OFF", "Off", "Use the regular path tracer", 0),
+    ("MNEE", "MNEE", "Sample refractive caustics with Manifold Next Event Estimation", 1),
+    ("SMS", "SMS", "Sample specular manifolds with multiple importance sampling", 2),
+)
+_LEGACY_CAUSTICS_METHOD_ITEMS = _CAUSTICS_METHOD_ITEMS + (
+    ("LEGACY", "Legacy (MNEE + SMS)", "Keep the caustics settings stored in this scene", 3),
+)
+
 class LuxCoreConfig(PropertyGroup):
     """
     Main config storage class.
@@ -536,6 +545,102 @@ class LuxCoreConfig(PropertyGroup):
         name="Enable Diagnostics",
         default=False,
         description="Master switch for CPU diagnostic logging, including with ML HERO Spectral OFF. Some spectral probes still require HERO ON.",
+    )
+
+    ml_hero_mnee_eye: BoolProperty(
+        name="MNEE",
+        default=True,
+        description="Sample refractive caustics with HERO on CPU PATH without Hybrid Light Tracing or PhotonGI",
+    )
+
+    def _get_caustics_method(self):
+        saved_method = self.get("ml_hero_caustics_method")
+        if saved_method in (0, 1, 2):
+            return saved_method
+        scene = self.id_data
+        sms = (
+            scene.get("path.mlhero.sms.film.enable", False) is True
+            or scene.get("path.mlhero.sms.mis.enable", False) is True
+        )
+        return (3 if self.ml_hero_mnee_eye else 2) if sms else int(self.ml_hero_mnee_eye)
+
+    def _caustics_method_items(self, context):
+        if self._get_caustics_method() == 3:
+            return _LEGACY_CAUSTICS_METHOD_ITEMS
+        return _CAUSTICS_METHOD_ITEMS
+
+    def _set_caustics_method(self, value):
+        if value in (0, 1, 2):
+            self["ml_hero_caustics_method"] = value
+            self.ml_hero_mnee_eye = value == 1
+
+    ml_hero_caustics_method: EnumProperty(
+        name="Method",
+        items=_caustics_method_items,
+        get=_get_caustics_method,
+        set=_set_caustics_method,
+    )
+
+    ml_hero_sms_start_attempts: IntProperty(
+        name="SMS Start Attempts",
+        default=1,
+        min=1,
+        soft_max=16,
+        description="Independent start attempts per sampled light point. Successful contributions "
+                    "are averaged over all attempts. Exact planar paths use a direct solve",
+    )
+
+    ml_hero_sms_guiding: BoolProperty(
+        name="Manifold Path Guiding",
+        default=False,
+        description="Learn SMS starts for glass caustics from sphere lights in final CPU PATH renders",
+    )
+
+    ml_hero_mnee_max_chain: IntProperty(
+        name="Max Chain Length",
+        default=6,
+        min=1,
+        soft_max=64,
+        description="Maximum specular interfaces in an MNEE chain, subject to the PATH depth settings",
+    )
+
+    ml_hero_sms_isolated_film: BoolProperty(
+        name="Isolated SMS Film",
+        default=False,
+        description="Display only SMS contributions with their normal render weights",
+    )
+
+    ml_hero_sms_probe: BoolProperty(
+        name="SMS Path Probe",
+        default=False,
+        description="Check an exact glass transmission chain and report the results in the diagnostic log",
+    )
+
+    ml_hero_sms_chain_length: IntProperty(
+        name="Exact Chain Length",
+        default=8,
+        min=2,
+        step=2,
+        description=(
+            "Exact number of glass interfaces to check. "
+            "One closed glass slab counts as two interfaces for direct transmission"
+        ),
+    )
+
+    ml_hero_mnee_mis: BoolProperty(
+        name="MNEE MIS",
+        default=False,
+        description=(
+            "Enable experimental MNEE light contributions with multiple importance sampling "
+            "on CPU PATH. Currently supports emissive meshes. This affects the rendered image "
+            "even when diagnostic logging is disabled"
+        ),
+    )
+
+    ml_hero_mnee_hybrid_audit: BoolProperty(
+        name="Hybrid MNEE Audit",
+        default=False,
+        description="Audit Eye-MNEE candidates during CPU Light Tracing without adding them to the image",
     )
 
     ml_hero_hybrid_mis_raw_experiment: BoolProperty(
