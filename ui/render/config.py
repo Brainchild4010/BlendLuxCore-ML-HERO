@@ -98,6 +98,13 @@ class LUXCORE_RENDER_PT_ml_hero(RenderButtonsPanel, Panel):
             layout.label(text="Mode: LuxCore Standard")
 
 
+def sms_settings_available(config):
+    return (
+        config.ml_hero_enable and config.engine == "PATH" and config.device == "CPU"
+        and not config.path.hybridbackforward_enable and not config.photongi.enabled
+    )
+
+
 class LUXCORE_RENDER_PT_ml_hero_caustics(RenderButtonsPanel, Panel):
     COMPAT_ENGINES = {"LUXCORE"}
     bl_label = "Caustics"
@@ -110,21 +117,52 @@ class LUXCORE_RENDER_PT_ml_hero_caustics(RenderButtonsPanel, Panel):
         layout.use_property_decorate = False
 
         col = layout.column()
-        col.enabled = (
-            config.ml_hero_enable
-            and config.engine == "PATH"
-            and config.device == "CPU"
-            and not config.path.hybridbackforward_enable
-            and not config.photongi.enabled
-        )
+        col.enabled = sms_settings_available(config)
         col.prop(config, "ml_hero_caustics_method")
         method = config.ml_hero_caustics_method
         if method in {"MNEE", "LEGACY"}:
             col.prop(config, "ml_hero_mnee_max_chain", text="MNEE Max Chain Length" if method == "LEGACY" else "Max Chain Length")
-        if method in {"SMS", "LEGACY"}:
+        if method == "LEGACY":
             col.prop(config, "ml_hero_sms_start_attempts")
-        if method == "SMS":
-            col.prop(config, "ml_hero_sms_guiding")
+
+
+class LUXCORE_RENDER_PT_ml_hero_sms(RenderButtonsPanel, Panel):
+    COMPAT_ENGINES = {"LUXCORE"}
+    bl_label = "SMS"
+    bl_parent_id = "LUXCORE_RENDER_PT_ml_hero_caustics"
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and context.scene.luxcore.config.ml_hero_caustics_method == "SMS"
+
+    def draw(self, context):
+        config = context.scene.luxcore.config
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.enabled = sms_settings_available(config)
+        layout.prop(config, "ml_hero_sms_start_attempts")
+        layout.prop(config, "ml_hero_sms_guiding")
+
+
+class LUXCORE_RENDER_PT_ml_hero_sms_experimental(RenderButtonsPanel, Panel):
+    COMPAT_ENGINES = {"LUXCORE"}
+    bl_label = "Experimentell"
+    bl_options = {"DEFAULT_CLOSED"}
+    bl_parent_id = "LUXCORE_RENDER_PT_ml_hero_sms"
+
+    @classmethod
+    def poll(cls, context):
+        return LUXCORE_RENDER_PT_ml_hero_sms.poll(context)
+
+    def draw(self, context):
+        config = context.scene.luxcore.config
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.enabled = sms_settings_available(config)
+        layout.prop(config, "ml_hero_sms_glossy_glass_eye")
+        layout.prop(config, "ml_hero_sms_sphere_face_fallback")
 
 
 class LUXCORE_RENDER_PT_ml_hero_diagnostics(RenderButtonsPanel, Panel):

@@ -118,6 +118,13 @@ def convert(exporter, scene, context=None, engine=None):
             sms_mis = method == "SMS"
         definitions[sms_film_key] = sms_available and sms_film and not is_viewport_render
         definitions[sms_mis_key] = sms_available and (sms_mis or definitions[sms_film_key])
+        sms_experimental = definitions[sms_mis_key] and method == "SMS" and not legacy
+        definitions["path.mlhero.sms.glossyglasseye.enable"] = (
+            sms_experimental and config.ml_hero_sms_glossy_glass_eye
+        )
+        definitions["path.mlhero.sms.spherefacefallback.enable"] = (
+            sms_experimental and config.ml_hero_sms_sphere_face_fallback
+        )
         definitions["path.mlhero.sms.guiding.enable"] = (
             luxcore_engine == "PATHCPU"
             and not is_viewport_render

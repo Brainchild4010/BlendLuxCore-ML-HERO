@@ -590,6 +590,16 @@ class LuxCoreConfig(PropertyGroup):
                     "are averaged over all attempts. Exact planar paths use a direct solve",
     )
 
+    ml_hero_sms_glossy_glass_eye: BoolProperty(
+        name="Glasreflexion im Kameraweg",
+        description="Erlaubt SMS-Kugellichtpfade nach Glossy2, einer Glasreflexion und erneutem Glossy2",
+        default=False,
+    )
+    ml_hero_sms_sphere_face_fallback: BoolProperty(
+        name="Flächenwechsel an Glasrundungen",
+        description="Erlaubt bei SMS-Kugellichtpfaden einen Wechsel des Glasdreiecks bei gleicher Ein- oder Austrittsseite",
+        default=False,
+    )
     ml_hero_sms_guiding: BoolProperty(
         name="Manifold Path Guiding",
         default=False,
