@@ -125,6 +125,9 @@ def convert(exporter, scene, context=None, engine=None):
         definitions["path.mlhero.sms.spherefacefallback.enable"] = (
             sms_experimental and config.ml_hero_sms_sphere_face_fallback
         )
+        definitions["path.mlhero.sms.longretrywarmup.enable"] = (
+            sms_experimental and config.ml_hero_sms_long_retry_warmup
+        )
         definitions["path.mlhero.sms.guiding.enable"] = (
             luxcore_engine == "PATHCPU"
             and not is_viewport_render

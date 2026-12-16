@@ -600,6 +600,13 @@ class LuxCoreConfig(PropertyGroup):
         description="Erlaubt bei SMS-Kugellichtpfaden einen Wechsel des Glasdreiecks bei gleicher Ein- oder Austrittsseite",
         default=False,
     )
+    ml_hero_sms_long_retry_warmup: BoolProperty(
+        name="208er Vorlauf für lange Glaswege",
+        description="Startet die Replay-Roulette ab zwölf Glasgrenzflächen erst nach 208 Versuchen ohne Treffer. "
+                    "Das kann sehr hohe Einzelgewichte seltener machen und erhöht den Aufwand für lange Replays",
+        default=False,
+    )
+
     ml_hero_sms_guiding: BoolProperty(
         name="Manifold Path Guiding",
         default=False,

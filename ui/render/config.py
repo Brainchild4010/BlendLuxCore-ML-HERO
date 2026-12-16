@@ -163,6 +163,7 @@ class LUXCORE_RENDER_PT_ml_hero_sms_experimental(RenderButtonsPanel, Panel):
         layout.enabled = sms_settings_available(config)
         layout.prop(config, "ml_hero_sms_glossy_glass_eye")
         layout.prop(config, "ml_hero_sms_sphere_face_fallback")
+        layout.prop(config, "ml_hero_sms_long_retry_warmup")
 
 
 class LUXCORE_RENDER_PT_ml_hero_diagnostics(RenderButtonsPanel, Panel):
