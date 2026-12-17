@@ -48,6 +48,12 @@ class LuxCoreViewportSettings(bpy.types.PropertyGroup):
                                     description="Add light tracing in viewport. If disabled, "
                                          "the RT Path engine is used in the viewport, which is optimized "
                                          "for quick feedback but can't handle complex light paths")
+    use_final_render_depth: BoolProperty(
+        name="Use Final Render Depth",
+        default=False,
+        description="Use the final render path depths for RT Path viewport rendering. "
+                    "When disabled, RT Path depths are capped at 16 for responsive navigation"
+    )
 
     use_denoiser: BoolProperty(name="Denoise", default=True,
                            description="Denoise the viewport render once the halt time is reached. "

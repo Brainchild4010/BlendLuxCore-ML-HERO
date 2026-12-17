@@ -18,6 +18,9 @@ class SamplingOverlap:
     OUT_OF_CORE = 32
 
 
+RTPATH_VIEWPORT_DEPTH_CAP = 16
+
+
 def convert(exporter, scene, context=None, engine=None):
     try:
         prefix = ""
@@ -468,10 +471,34 @@ def _convert_path(
     # that feels intuitive for the user. LuxCore does only MIS on the last path bounce, but no
     # other shading, so depth 1 would be only direct light without MIS, depth 2 would be only
     # direct light with MIS, and depth 3 onwards would finally be direct + indirect light with MIS.
-    definitions["path.pathdepth.total"] = path.depth_total + 1
-    definitions["path.pathdepth.diffuse"] = path.depth_diffuse + 1
-    definitions["path.pathdepth.glossy"] = path.depth_glossy + 1
-    definitions["path.pathdepth.specular"] = path.depth_specular
+    depth_total = path.depth_total + 1
+    depth_diffuse = path.depth_diffuse + 1
+    depth_glossy = path.depth_glossy + 1
+    depth_specular = path.depth_specular
+
+    # HERO 201: RT Path is an interactive viewport engine. Do not let very
+    # large final-render depths (for example 256 or 1024) turn every viewport
+    # frame into hundreds or thousands of kernel dispatches. This is a cap,
+    # not an override: final depths below 16 remain unchanged. Bidir and the
+    # PATH hybrid/light-tracing viewport keep their original depth settings.
+    using_rtpath_viewport = (
+        is_viewport_render
+        and not use_hybridbackforward
+        and not utils.using_bidir_in_viewport(scene)
+    )
+    if (
+        using_rtpath_viewport
+        and not scene.luxcore.viewport.use_final_render_depth
+    ):
+        depth_total = min(depth_total, RTPATH_VIEWPORT_DEPTH_CAP)
+        depth_diffuse = min(depth_diffuse, RTPATH_VIEWPORT_DEPTH_CAP)
+        depth_glossy = min(depth_glossy, RTPATH_VIEWPORT_DEPTH_CAP)
+        depth_specular = min(depth_specular, RTPATH_VIEWPORT_DEPTH_CAP)
+
+    definitions["path.pathdepth.total"] = depth_total
+    definitions["path.pathdepth.diffuse"] = depth_diffuse
+    definitions["path.pathdepth.glossy"] = depth_glossy
+    definitions["path.pathdepth.specular"] = depth_specular
     definitions["path.russianroulette.depth"] = path.rr_depth
     definitions["path.russianroulette.cap"] = path.rr_cap
 
