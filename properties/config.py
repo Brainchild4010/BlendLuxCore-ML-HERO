@@ -1,7 +1,7 @@
-from bpy.types import PropertyGroup
+from bpy.types import Object, PropertyGroup
 from bpy.props import (
     EnumProperty, BoolProperty, IntProperty, FloatProperty,
-    PointerProperty, StringProperty,
+    PointerProperty, StringProperty, FloatVectorProperty, IntVectorProperty,
 )
 from math import radians
 from .halt import NOISE_THRESH_WARMUP_DESC, NOISE_THRESH_STEP_DESC
@@ -428,6 +428,83 @@ _LEGACY_CAUSTICS_METHOD_ITEMS = _CAUSTICS_METHOD_ITEMS + (
     ("LEGACY", "Legacy (MNEE + SMS)", "Keep the caustics settings stored in this scene", 3),
 )
 
+def _guiding_floor_object(_settings, obj):
+    return obj.type == "MESH"
+
+
+def _guiding_emitter_object(_settings, obj):
+    return obj.type == "MESH" or (obj.type == "LIGHT" and obj.data.type == "AREA")
+
+
+class LuxCoreConfigHeroGuiding(PropertyGroup):
+    enabled: BoolProperty(
+        name="Enable Path Guiding",
+        description="Use experimental directional guiding in final CPU Path renders",
+        default=False,
+    )
+    floor_only: BoolProperty(
+        name="Matte Floor Only",
+        description="Guide a single Matte floor through the specified glass stack using 75% BSDF and 25% guide sampling",
+        default=False,
+    )
+    glossy2: BoolProperty(
+        name="Enable Glossy2 Guiding",
+        description="Include opaque Glossy2 surfaces without bump in general path guiding",
+        default=False,
+    )
+    glossy2_probability: FloatProperty(
+        name="Glossy2 Guide Probability",
+        description="Requested share of guide sampling. At least 1% native BSDF sampling is retained for full support",
+        subtype="PERCENTAGE", min=0, max=100, default=50, precision=1,
+    )
+    floor: PointerProperty(name="Matte Floor", type=Object, poll=_guiding_floor_object)
+    emitter: PointerProperty(name="Mesh Emitter", type=Object, poll=_guiding_emitter_object)
+    bounds: FloatVectorProperty(
+        name="Floor Bounds",
+        description="World-space bounds in the order X Min, X Max, Y Min, Y Max",
+        size=4, default=(0, 0, 0, 0),
+    )
+    panes: IntProperty(
+        name="Glass Panes", description="Number of panes, with two interfaces per pane",
+        min=1, max=32, default=24,
+    )
+    training_mode: EnumProperty(
+        name="Training Mode",
+        items=(
+            ("ONLINE", "Online", "Train during the render using valid camera-path contributions", 0),
+            ("CAPTURE", "Capture SMS Observations", "Write solved SMS floor directions for a later, separate frozen-guide render", 1),
+            ("FROZEN", "Frozen SMS Guide", "Load floor directions captured earlier and keep the guide fixed", 2),
+        ),
+        default="ONLINE",
+    )
+    capture_path: StringProperty(
+        name="Capture Output", description="File to write the SMS observations to", subtype="FILE_PATH",
+    )
+    frozen_path: StringProperty(
+        name="Frozen Guide File", description="Previously captured SMS floor directions", subtype="FILE_PATH",
+    )
+    contributions_path: StringProperty(
+        name="Contribution Log", description="Optional CSV output for the full glass-stack contributions", subtype="FILE_PATH",
+    )
+    trace_pixel: IntVectorProperty(
+        name="Trace Pixel", description="Film X and Y, or (-1, -1) to disable the single-pixel trace",
+        size=2, min=-1, default=(-1, -1),
+    )
+    peaks_roi: IntVectorProperty(
+        name="Eye Peaks ROI", description="Half-open film bounds X Min, X Max, Y Min, Y Max. All zeros disables it",
+        size=4, min=0,
+    )
+    replay_threshold: FloatProperty(
+        name="Replay Capture Threshold",
+        description="Capture reproducible samples whose contribution exceeds this threshold. Negative disables capture",
+        min=-1, default=-1,
+    )
+    replay_sample: StringProperty(
+        name="Replay Sample",
+        description="Serialized sampler state from the replay log, including its version",
+    )
+
+
 class LuxCoreConfig(PropertyGroup):
     """
     Main config storage class.
@@ -540,6 +617,8 @@ class LuxCoreConfig(PropertyGroup):
             "Coating/Fresnel remain unchanged; Standard LuxCore is unaffected when ML HERO is disabled."
         ),
     )
+
+    hero_path_guiding: PointerProperty(type=LuxCoreConfigHeroGuiding)
 
     ml_hero_diagnostics: BoolProperty(
         name="Enable Diagnostics",

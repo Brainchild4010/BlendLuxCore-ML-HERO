@@ -2,6 +2,7 @@ import bpy
 from ... import icons
 from ...icons import icon_manager
 from ... import utils
+from ...export.config import hero_floor_guiding_problem, hero_guiding_unavailable_reason
 from bpy.types import Panel
 from bl_ui.properties_render import RENDER_PT_context
 from bl_ui.properties_render import RenderButtonsPanel
@@ -96,6 +97,103 @@ class LUXCORE_RENDER_PT_ml_hero(RenderButtonsPanel, Panel):
             layout.label(text="Mode: ML HERO", icon="CHECKMARK")
         else:
             layout.label(text="Mode: LuxCore Standard")
+
+
+class LUXCORE_RENDER_PT_hero_path_guiding(RenderButtonsPanel, Panel):
+    COMPAT_ENGINES = {"LUXCORE"}
+    bl_label = "HERO Path Guiding (Experimental)"
+    bl_order = 16
+    bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        config = context.scene.luxcore.config
+        return config.engine == "PATH" and config.device == "CPU" and not config.use_tiles
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        settings = scene.luxcore.config.hero_path_guiding
+        reason = hero_guiding_unavailable_reason(scene)
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        row = layout.row()
+        row.enabled = reason is None
+        row.prop(settings, "enabled")
+        if reason:
+            layout.label(text=reason, icon="INFO")
+
+        options = layout.column()
+        options.enabled = settings.enabled and reason is None
+        options.prop(settings, "floor_only")
+        glossy = options.column()
+        glossy.enabled = not settings.floor_only
+        glossy.prop(settings, "glossy2")
+        row = glossy.row()
+        row.enabled = settings.glossy2
+        row.prop(settings, "glossy2_probability", slider=True)
+
+        if settings.floor_only:
+            problem = hero_floor_guiding_problem(scene)
+            active = options.enabled and problem is None and settings.training_mode != "CAPTURE"
+            options.label(text="Matte floor: BSDF 75% / Guide 25%" if active else "Matte floor: BSDF 100% / Guide 0%")
+            if options.enabled and problem:
+                options.label(text=problem, icon="INFO")
+        else:
+            alpha = min(settings.glossy2_probability, 99) if glossy.enabled and options.enabled and settings.glossy2 else 0
+            options.label(text="Matte: BSDF 50% / Guide 50%" if options.enabled else "Matte: BSDF 100% / Guide 0%")
+            options.label(text=f"Glossy2: BSDF {100 - alpha:g}% / Guide {alpha:g}%")
+            if settings.glossy2_probability > 99 and options.enabled and settings.glossy2:
+                options.label(text="1% native BSDF sampling is reserved for full support", icon="INFO")
+            options.label(text="Online training: 1 valid observation per cell")
+
+        options.label(text="Without a proposal: BSDF 100% / Guide 0%")
+
+
+class LUXCORE_RENDER_PT_hero_path_guiding_floor(RenderButtonsPanel, Panel):
+    COMPAT_ENGINES = {"LUXCORE"}
+    bl_label = "Floor Training and Diagnostics"
+    bl_parent_id = "LUXCORE_RENDER_PT_hero_path_guiding"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        return LUXCORE_RENDER_PT_hero_path_guiding.poll(context)
+
+    def draw(self, context):
+        scene = context.scene
+        config = scene.luxcore.config
+        settings = config.hero_path_guiding
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.enabled = (settings.enabled and settings.floor_only
+                          and hero_guiding_unavailable_reason(scene) is None)
+        layout.prop(settings, "floor")
+        layout.prop(settings, "emitter")
+        layout.prop(settings, "bounds", text="Bounds (X Min, X Max, Y Min, Y Max)")
+        layout.prop(settings, "panes")
+        training = layout.column()
+        training.enabled = config.ml_hero_enable
+        training.prop(settings, "training_mode")
+        mode = settings.training_mode
+        if mode == "CAPTURE":
+            training.prop(settings, "capture_path")
+        elif mode == "FROZEN":
+            training.prop(settings, "frozen_path")
+        if mode != "CAPTURE":
+            layout.label(text="Guide ready after 8 observations per cell")
+        layout.prop(settings, "contributions_path")
+        diagnostics = layout.column()
+        diagnostics.enabled = bool(settings.contributions_path.strip())
+        diagnostics.prop(settings, "trace_pixel")
+        diagnostics.prop(settings, "peaks_roi")
+        replay = diagnostics.column()
+        replay.enabled = mode == "FROZEN" and config.get_sampler() == "RANDOM"
+        replay.prop(settings, "replay_threshold")
+        replay.prop(settings, "replay_sample")
 
 
 def sms_settings_available(config):

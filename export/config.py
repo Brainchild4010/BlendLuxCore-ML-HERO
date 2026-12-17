@@ -3,6 +3,7 @@ import errno
 from math import degrees
 import bpy
 from collections import OrderedDict
+from functools import lru_cache
 import pyluxcore
 from .. import utils
 from . import aovs
@@ -16,6 +17,104 @@ class SamplingOverlap:
     PROGRESSIVE = 1
     CACHE_FRIENDLY = 32
     OUT_OF_CORE = 32
+
+
+@lru_cache(maxsize=1)
+def hero_guiding_supported():
+    try:
+        defaults = pyluxcore.RenderConfig.GetDefaultProperties()
+    except (AttributeError, RuntimeError):
+        return False
+    return defaults.IsDefined("path.guiding.glossy2.probability")
+
+
+def hero_guiding_unavailable_reason(scene):
+    config = scene.luxcore.config
+    if not hero_guiding_supported():
+        return "Requires a HERO renderer with configurable Glossy2 guiding"
+    if config.engine != "PATH" or config.device != "CPU" or config.use_tiles:
+        return "Requires final CPU Path without tiles"
+    if config.get_sampler() == "METROPOLIS":
+        return "Select a sampler other than Metropolis"
+    if config.path.hybridbackforward_enable:
+        return "Disable Add Light Tracing to use Path Guiding"
+    if config.photongi.enabled:
+        return "Disable PhotonGI to use Path Guiding"
+    legacy_sms = config.get("ml_hero_caustics_method") is None and (
+        scene.get("path.mlhero.sms.mis.enable", False) is True
+        or scene.get("path.mlhero.sms.film.enable", False) is True
+    )
+    if config.ml_hero_enable and (config.ml_hero_caustics_method != "OFF" or legacy_sms):
+        return "Set the HERO Caustics method to Off to use Path Guiding"
+    return None
+
+
+def hero_floor_guiding_problem(scene):
+    config = scene.luxcore.config
+    settings = config.hero_path_guiding
+    if not settings.floor or not settings.emitter:
+        return "Select the Matte floor and the mesh emitter"
+    if settings.floor == settings.emitter:
+        return "Select separate objects for the floor and emitter"
+    min_x, max_x, min_y, max_y = settings.bounds
+    if min_x >= max_x or min_y >= max_y:
+        return "Set both floor minima below their maxima"
+    if settings.training_mode != "ONLINE" and not config.ml_hero_enable:
+        return "Enable ML HERO Spectral for SMS capture or a frozen SMS guide"
+    if settings.training_mode == "CAPTURE" and not settings.capture_path.strip():
+        return "Choose an output file for the SMS observations"
+    if settings.training_mode == "FROZEN" and not settings.frozen_path.strip():
+        return "Choose a captured SMS guide file"
+    return None
+
+
+def _guiding_part_name(exporter, obj):
+    data = exporter.object_cache2.exported_objects.get(utils.make_key(obj))
+    parts = getattr(data, "parts", ())
+    if len(parts) != 1:
+        raise ValueError(f'HERO Path Guiding requires "{obj.name}" to export as one mesh part')
+    return parts[0].lux_obj
+
+
+def _convert_hero_path_guiding(exporter, scene, definitions, luxcore_engine):
+    if luxcore_engine != "PATHCPU" or not hero_guiding_supported():
+        return
+    settings = scene.luxcore.config.hero_path_guiding
+    available = not hero_guiding_unavailable_reason(scene)
+    definitions["path.guiding.enable"] = False
+    definitions["path.guiding.glossy2.enable"] = False
+    definitions["path.guiding.glossy2.probability"] = settings.glossy2_probability / 100
+    if not available or not settings.enabled:
+        return
+
+    if not settings.floor_only:
+        definitions["path.guiding.enable"] = True
+        definitions["path.guiding.glossy2.enable"] = settings.glossy2
+        return
+
+    if problem := hero_floor_guiding_problem(scene):
+        LuxCoreErrorLog.add_warning(problem, "HERO Path Guiding")
+        return
+
+    mode = settings.training_mode
+    prefix = "path.guiding.diagnostic."
+    definitions["path.guiding.enable"] = mode != "CAPTURE"
+    definitions[prefix + "flooronly"] = True
+    definitions[prefix + "floor"] = _guiding_part_name(exporter, settings.floor)
+    definitions[prefix + "emitter"] = _guiding_part_name(exporter, settings.emitter)
+    definitions[prefix + "bounds"] = list(settings.bounds)
+    definitions[prefix + "panes"] = settings.panes
+    if mode == "CAPTURE":
+        definitions[prefix + "smscapture"] = bpy.path.abspath(settings.capture_path, library=scene.library)
+    elif mode == "FROZEN":
+        definitions[prefix + "smsfrozen"] = bpy.path.abspath(settings.frozen_path, library=scene.library)
+    if settings.contributions_path.strip():
+        definitions[prefix + "contributions"] = bpy.path.abspath(settings.contributions_path, library=scene.library)
+        definitions[prefix + "tracepixel"] = list(settings.trace_pixel)
+        definitions[prefix + "peaksroi"] = list(settings.peaks_roi)
+        if mode == "FROZEN" and scene.luxcore.config.get_sampler() == "RANDOM":
+            definitions[prefix + "replaythreshold"] = settings.replay_threshold
+            definitions[prefix + "replaysample"] = settings.replay_sample.strip()
 
 
 def convert(exporter, scene, context=None, engine=None):
@@ -135,6 +234,7 @@ def convert(exporter, scene, context=None, engine=None):
             and method == "SMS"
             and config.ml_hero_sms_guiding
         )
+        _convert_hero_path_guiding(exporter, scene, definitions, luxcore_engine)
         sms_length = config.ml_hero_sms_chain_length
         definitions["path.mlhero.sms.diagnostic.chainlength"] = (
             sms_length

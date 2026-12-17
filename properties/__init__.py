@@ -89,6 +89,7 @@ classes = (
     config.LuxCoreConfigEnvLightCache,
     config.LuxCoreConfigNoiseEstimation,
     config.LuxCoreConfigImageResizePolicy,
+    config.LuxCoreConfigHeroGuiding,
     config.LuxCoreConfig,
     debug.LuxCoreDebugSettings,
     denoiser.LuxCoreDenoiser,

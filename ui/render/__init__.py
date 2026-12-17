@@ -21,6 +21,8 @@ classes = (
     config.LUXCORE_RENDER_PT_ml_hero_sms,
     config.LUXCORE_RENDER_PT_ml_hero_sms_experimental,
     config.LUXCORE_RENDER_PT_ml_hero_diagnostics,
+    config.LUXCORE_RENDER_PT_hero_path_guiding,
+    config.LUXCORE_RENDER_PT_hero_path_guiding_floor,
     debug.LUXCORE_RENDER_PT_debug_settings,
     denoiser.LUXCORE_RENDER_PT_denoiser,
     denoiser.LUXCORE_RENDER_PT_denoiser_bcd_advanced,

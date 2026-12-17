@@ -59,3 +59,14 @@ items = [
 ]
 ```
 (note the 0 and 1 after the descriptions)
+
+### HERO renderer experiments
+
+Add a BlendLuxCore UI control in the same change series whenever a new
+experimental HERO renderer function can be configured manually. Keep new
+experiments off by default. Use the same scene settings for the final Blender
+render and the LuxCore file export, and log the effective configuration in the
+renderer. See [HERO Path Guiding](hero_path_guiding.md) for an example.
+
+Treat the designated HERO reference scene folder as read-only. Save temporary
+fixtures and experimental variants elsewhere.
