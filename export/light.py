@@ -86,6 +86,8 @@ def _convert_cycles_light(exporter, obj, depsgraph, luxcore_scene, transform, is
 
         if light.shadow_soft_size > 0:
             definitions["radius"] = light.shadow_soft_size
+            if light.luxcore.use_multiple_importance_sampling:
+                definitions["mis.enable"] = True
     elif light.type == "SUN":
         sun_dir = _calc_sun_dir(transform)
         distant_dir = [-sun_dir[0], -sun_dir[1], -sun_dir[2]]
@@ -236,6 +238,8 @@ def _convert_luxcore_light(exporter, obj, depsgraph, luxcore_scene, transform, i
 
         if light.shadow_soft_size > 0:
             definitions["radius"] = light.shadow_soft_size
+            if light.luxcore.use_multiple_importance_sampling:
+                definitions["mis.enable"] = True
 
     elif light.type == "SUN":
         distant_dir = [-sun_dir[0], -sun_dir[1], -sun_dir[2]]

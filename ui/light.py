@@ -68,6 +68,7 @@ class LUXCORE_LIGHT_PT_context_light(DataButtonsPanel, Panel):
 
         if light.type == "POINT":
             col.prop(light, "shadow_soft_size", text="Size")
+            self.draw_sphere_mis(col, context)
         elif light.type == "SUN":
             col.prop(light, "angle")
         elif is_area_light:
@@ -89,6 +90,19 @@ class LUXCORE_LIGHT_PT_context_light(DataButtonsPanel, Panel):
 
         if light.type == "SPOT" and light.shadow_soft_size > 0:
             layout.label(text="Size (soft shadows) not supported by LuxCore spotlights", icon=icons.WARNING)
+
+    @staticmethod
+    def draw_sphere_mis(layout, context):
+        config = context.scene.luxcore.config
+        light = context.light
+        row = layout.row()
+        row.enabled = (light.shadow_soft_size > 0 and config.engine == "PATH"
+                       and config.device == "CPU" and not config.use_tiles
+                       and not config.path.hybridbackforward_enable and not config.photongi.enabled
+                       and not config.dls_cache.enabled and not config.hero_path_guiding.enabled
+                       and not (config.ml_hero_enable and config.ml_hero_caustics_method == "SMS"
+                                and config.ml_hero_sms_isolated_film))
+        row.prop(light.luxcore, "use_multiple_importance_sampling")
 
     def draw_luxcore_settings(self, context):
         layout = self.layout
@@ -160,7 +174,8 @@ class LUXCORE_LIGHT_PT_context_light(DataButtonsPanel, Panel):
 
         # TODO: split this stuff into separate panels for each light type?
         if light.type == "POINT":
-            layout.prop(light, "shadow_soft_size", text="Radius")                        
+            layout.prop(light, "shadow_soft_size", text="Radius")
+            self.draw_sphere_mis(layout, context)
             
             self.draw_image_controls(context)
 

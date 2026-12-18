@@ -32,6 +32,14 @@ class LuxCoreLightProps(bpy.types.PropertyGroup):
             if self.is_laser:
                 context.light.shape = "SQUARE"
 
+    def update_sphere_mis(self, context):
+        self.id_data.update_tag()
+
+    use_multiple_importance_sampling: BoolProperty(
+        name="Multiple Importance Sampling", default=False, update=update_sphere_mis,
+        description="Allow regular CPU Path rays to hit this spherical light and combine their contributions with direct light sampling",
+    )
+
     use_cycles_settings: BoolProperty(name="Use Cycles Settings", default=False)
 
     ##############################################

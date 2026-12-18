@@ -28,24 +28,48 @@ def hero_guiding_supported():
     return defaults.IsDefined("path.guiding.glossy2.probability")
 
 
-def hero_guiding_unavailable_reason(scene):
+def _hero_independent_path_unavailable_reason(scene):
     config = scene.luxcore.config
-    if not hero_guiding_supported():
-        return "Requires a HERO renderer with configurable Glossy2 guiding"
     if config.engine != "PATH" or config.device != "CPU" or config.use_tiles:
         return "Requires final CPU Path without tiles"
     if config.get_sampler() == "METROPOLIS":
         return "Select a sampler other than Metropolis"
     if config.path.hybridbackforward_enable:
-        return "Disable Add Light Tracing to use Path Guiding"
+        return "Disable Add Light Tracing"
     if config.photongi.enabled:
-        return "Disable PhotonGI to use Path Guiding"
+        return "Disable PhotonGI"
     legacy_sms = config.get("ml_hero_caustics_method") is None and (
         scene.get("path.mlhero.sms.mis.enable", False) is True
         or scene.get("path.mlhero.sms.film.enable", False) is True
     )
     if config.ml_hero_enable and (config.ml_hero_caustics_method != "OFF" or legacy_sms):
-        return "Set the HERO Caustics method to Off to use Path Guiding"
+        return "Set the HERO Caustics method to Off"
+    return None
+
+
+def hero_guiding_unavailable_reason(scene):
+    if not hero_guiding_supported():
+        return "Requires a HERO renderer with configurable Glossy2 guiding"
+    return _hero_independent_path_unavailable_reason(scene)
+
+
+@lru_cache(maxsize=1)
+def hero_glass_fresnel_supported():
+    try:
+        defaults = pyluxcore.RenderConfig.GetDefaultProperties()
+    except (AttributeError, RuntimeError):
+        return False
+    return defaults.IsDefined("path.mlhero.glass.fresnelimportance")
+
+
+def hero_glass_fresnel_unavailable_reason(scene):
+    if not hero_glass_fresnel_supported():
+        return "Requires a HERO renderer with Fresnel sampling for ideal glass"
+    if reason := _hero_independent_path_unavailable_reason(scene):
+        return reason
+    settings = scene.luxcore.config.hero_path_guiding
+    if settings.enabled and settings.floor_only and settings.training_mode == "CAPTURE":
+        return "Available after SMS pretraining"
     return None
 
 
@@ -301,6 +325,12 @@ def convert(exporter, scene, context=None, engine=None):
             and int(config.ml_hero_wavelength_count) > 1
             and config.ml_hero_splitting_enable
         )
+        if luxcore_engine == "PATHCPU" and hero_glass_fresnel_supported():
+            definitions["path.mlhero.glass.fresnelimportance"] = bool(
+                config.ml_hero_enable
+                and config.ml_hero_glass_fresnel_importance
+                and not hero_glass_fresnel_unavailable_reason(scene)
+            )
         definitions["path.mlhero.roughglass.fresnelimportance"] = bool(
             config.ml_hero_enable and config.ml_hero_roughglass_fresnel_importance
         )

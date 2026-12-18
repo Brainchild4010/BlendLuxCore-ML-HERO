@@ -542,6 +542,12 @@ class LuxCoreConfig(PropertyGroup):
         description="Number of HERO wavelengths evaluated per path",
     )
 
+    ml_hero_glass_fresnel_importance: BoolProperty(
+        name="Fresnel Importance Sampling – Glass",
+        default=False,
+        description="Sample specular reflection and transmission using HERO Fresnel probabilities on final CPU Path",
+    )
+
     ml_hero_roughglass_fresnel_importance: BoolProperty(
         name="RoughGlass Fresnel Importance",
         default=False,

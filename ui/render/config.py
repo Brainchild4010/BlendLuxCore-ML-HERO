@@ -2,7 +2,11 @@ import bpy
 from ... import icons
 from ...icons import icon_manager
 from ... import utils
-from ...export.config import hero_floor_guiding_problem, hero_guiding_unavailable_reason
+from ...export.config import (
+    hero_floor_guiding_problem,
+    hero_glass_fresnel_unavailable_reason,
+    hero_guiding_unavailable_reason,
+)
 from bpy.types import Panel
 from bl_ui.properties_render import RENDER_PT_context
 from bl_ui.properties_render import RenderButtonsPanel
@@ -77,6 +81,12 @@ class LUXCORE_RENDER_PT_ml_hero(RenderButtonsPanel, Panel):
             layout.prop(config, "ml_hero_splitting_enable", text="Spectral Wavelength Splitting (Experimental)")
             if config.ml_hero_splitting_enable:
                 layout.label(text="15gl preparation only: no extra rays yet", icon="INFO")
+            fresnel_reason = hero_glass_fresnel_unavailable_reason(context.scene)
+            fresnel_row = layout.row()
+            fresnel_row.enabled = fresnel_reason is None
+            fresnel_row.prop(config, "ml_hero_glass_fresnel_importance")
+            if fresnel_reason and config.ml_hero_glass_fresnel_importance:
+                layout.label(text=fresnel_reason, icon="INFO")
             layout.prop(config, "ml_hero_roughglass_fresnel_importance", text="RoughGlass Fresnel Importance (CPU)")
             layout.prop(config, "ml_hero_glass_per_lane_weight", text="Glass Per-Lane Weight")
             layout.prop(config, "ml_hero_quarter_cycling", text="Quarter Phase Cycling")
