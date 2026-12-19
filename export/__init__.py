@@ -108,7 +108,7 @@ class Exporter(object):
         self.lightgroup_cache = set()
 
     def create_session(
-        self, depsgraph, context=None, engine=None, view_layer=None
+        self, depsgraph, context=None, engine=None, view_layer=None, film_size=None
     ):
         # Notes:
         # In final render, context is None
@@ -226,7 +226,7 @@ class Exporter(object):
 
         # Convert config at last because all lightgroups and passes have to be
         # already defined
-        config_props = config.convert(self, scene, context, engine)
+        config_props = config.convert(self, scene, context, engine, film_size=film_size)
         if str(config_props) == "":
             # Config props are empty: there was a critical error in config
             # export, we can't render

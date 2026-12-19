@@ -67,15 +67,26 @@ def render(engine, depsgraph):
 def _render_layer(engine, depsgraph, statistics, view_layer):
     engine.reset()
     engine.exporter = export.Exporter(statistics)
-    engine.session = engine.exporter.create_session(depsgraph, engine=engine, view_layer=view_layer)
     scene = depsgraph.scene_eval
+    # Blender can ask the same engine to render a Render Layers node's other
+    # scene into the main scene's canvas. Keep that scene's depsgraph and use
+    # the canvas size provided by Blender, including an active render border.
+    result = engine.get_result()
+    film_size = (result.resolution_x, result.resolution_y) if result else None
+    if film_size and min(film_size) <= 0:
+        film_size = None
+    if scene.luxcore.config.use_filesaver:
+        film_size = None
+    engine.session = engine.exporter.create_session(
+        depsgraph, engine=engine, view_layer=view_layer, film_size=film_size,
+    )
 
     if engine.session is None:
         # session is None, but no error was thrown
         print("[Engine/Final] Export cancelled by user.")
         return
 
-    engine.framebuffer = FrameBufferFinal(scene)
+    engine.framebuffer = FrameBufferFinal(scene, engine.session.GetFilm())
 
     # Create session
     start = time()

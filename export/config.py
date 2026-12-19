@@ -160,7 +160,7 @@ def _convert_hero_path_guiding(exporter, scene, definitions, luxcore_engine):
             definitions[prefix + "replaysample"] = settings.replay_sample.strip()
 
 
-def convert(exporter, scene, context=None, engine=None):
+def convert(exporter, scene, context=None, engine=None, *, film_size=None):
     try:
         prefix = ""
         # We collect the properties in this dictionary (ordered because we sometimes
@@ -170,7 +170,7 @@ def convert(exporter, scene, context=None, engine=None):
 
         # See properties/config.py
         config = scene.luxcore.config
-        width, height = utils.calc_filmsize(scene, context)
+        width, height = film_size if film_size is not None else utils.calc_filmsize(scene, context)
         is_viewport_render = context is not None
         in_material_shading_mode = utils.in_material_shading_mode(context)
         denoiser_enabled = (

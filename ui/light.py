@@ -4,6 +4,7 @@ from .. import icons
 from ..icons import icon_manager
 from bpy.types import Panel
 from ..utils import ui as utils_ui
+from ..export.config import hero_guiding_method, hero_guiding_unavailable_reason
 from cycles.ui import panel_node_draw
 
 
@@ -93,13 +94,16 @@ class LUXCORE_LIGHT_PT_context_light(DataButtonsPanel, Panel):
 
     @staticmethod
     def draw_sphere_mis(layout, context):
-        config = context.scene.luxcore.config
+        scene = context.scene
+        config = scene.luxcore.config
         light = context.light
+        guiding_active = config.hero_path_guiding.enabled and hero_guiding_unavailable_reason(scene) is None
+        incompatible_guide = guiding_active and hero_guiding_method(scene) == "HERO_FIXED"
         row = layout.row()
         row.enabled = (light.shadow_soft_size > 0 and config.engine == "PATH"
                        and config.device == "CPU" and not config.use_tiles
                        and not config.path.hybridbackforward_enable and not config.photongi.enabled
-                       and not config.dls_cache.enabled and not config.hero_path_guiding.enabled
+                       and not config.dls_cache.enabled and not incompatible_guide
                        and not (config.ml_hero_enable and config.ml_hero_caustics_method == "SMS"
                                 and config.ml_hero_sms_isolated_film))
         row.prop(light.luxcore, "use_multiple_importance_sampling")

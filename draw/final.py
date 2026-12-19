@@ -46,11 +46,10 @@ DEFAULT_AOV_SETTINGS_RGBA = ConvertFilmChannelOutput(4, np.float32, 4)
 class FrameBufferFinal:
     """FrameBuffer for final render."""
 
-    def __init__(self, scene):
-        filmsize = utils.calc_filmsize(scene)
-        self._width = filmsize[0]
-        self._height = filmsize[1]
-        self._border = utils.calc_blender_border(scene)
+    def __init__(self, scene, film=None):
+        self._width, self._height = (
+            (film.GetWidth(), film.GetHeight()) if film else utils.calc_filmsize(scene)
+        )
         pipeline = scene.camera.data.luxcore.imagepipeline
         self._transparent = pipeline.transparent_film
 
@@ -73,15 +72,24 @@ class FrameBufferFinal:
         except KeyError:
             scene_layer_name = ""
 
+        film = session.GetFilm()
+        film_size = (film.GetWidth(), film.GetHeight())
+        if film_size != (self._width, self._height):
+            raise RuntimeError(f'LuxCore film size changed during rendering of "{scene.name}": {film_size}')
         result = engine.begin_result(
             0, 0, self._width, self._height, layer=scene_layer_name
         )
+        result_size = (result.resolution_x, result.resolution_y)
+        if result_size != film_size:
+            engine.end_result(result, cancel=True, do_merge_results=False)
+            raise RuntimeError(
+                f'Film size mismatch for "{scene.name}": LuxCore {film_size}, Blender {result_size}'
+            )
         # Regardless of the scene render layers, the result always only
         # contains one layer
         render_layer = result.layers[0]
 
         combined = render_layer.passes["Combined"]
-        film = session.GetFilm()
         if self._combined_output_type == plc.FilmOutputType.RGB_IMAGEPIPELINE:
             size = self._width * self._height
             pixels = np.empty([size, 3], dtype=np.float32)
