@@ -437,6 +437,16 @@ def _guiding_emitter_object(_settings, obj):
 
 
 class LuxCoreConfigHeroGuiding(PropertyGroup):
+    method: EnumProperty(
+        name="Method",
+        description="Direction sampler for HERO CPU Path Guiding",
+        items=(
+            ("HERO_FIXED", "HERO", "Use the existing HERO guide", 0),
+            ("HERO_SPATIAL", "HERO Spatial", "Adapt directions and the guide share in world-space cells", 1),
+            ("OPENPGL", "OpenPGL", "Train a spatial directional distribution during the render", 2),
+        ),
+        default="HERO_FIXED",
+    )
     enabled: BoolProperty(
         name="Enable Path Guiding",
         description="Use experimental directional guiding in final CPU Path renders",

@@ -5,7 +5,9 @@ from ... import utils
 from ...export.config import (
     hero_floor_guiding_problem,
     hero_glass_fresnel_unavailable_reason,
+    hero_guiding_method,
     hero_guiding_unavailable_reason,
+    hero_openpgl_supported,
 )
 from bpy.types import Panel
 from bl_ui.properties_render import RENDER_PT_context
@@ -137,6 +139,39 @@ class LUXCORE_RENDER_PT_hero_path_guiding(RenderButtonsPanel, Panel):
 
         options = layout.column()
         options.enabled = settings.enabled and reason is None
+        method = hero_guiding_method(scene)
+        if hero_openpgl_supported():
+            choice = options.row()
+            choice.enabled = scene.luxcore.config.ml_hero_enable and not settings.floor_only
+            choice.prop(settings, "method")
+            if settings.enabled and method != settings.method and not settings.floor_only:
+                options.label(text="Enable ML HERO Spectral to use the selected method", icon="INFO")
+        if options.enabled and settings.floor_only:
+            options.label(text="Matte floor only")
+        elif options.enabled and method == "OPENPGL":
+            options.label(text="OpenPGL trains during rendering")
+
+
+class LUXCORE_RENDER_PT_hero_path_guiding_floor(RenderButtonsPanel, Panel):
+    COMPAT_ENGINES = {"LUXCORE"}
+    bl_label = "Advanced Settings"
+    bl_parent_id = "LUXCORE_RENDER_PT_hero_path_guiding"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        return LUXCORE_RENDER_PT_hero_path_guiding.poll(context)
+
+    def draw(self, context):
+        scene = context.scene
+        config = scene.luxcore.config
+        settings = config.hero_path_guiding
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        options = layout.column()
+        options.enabled = settings.enabled and hero_guiding_unavailable_reason(scene) is None
+        method = hero_guiding_method(scene)
         options.prop(settings, "floor_only")
         glossy = options.column()
         glossy.enabled = not settings.floor_only
@@ -153,34 +188,27 @@ class LUXCORE_RENDER_PT_hero_path_guiding(RenderButtonsPanel, Panel):
                 options.label(text=problem, icon="INFO")
         else:
             alpha = min(settings.glossy2_probability, 99) if glossy.enabled and options.enabled and settings.glossy2 else 0
-            options.label(text="Matte: BSDF 50% / Guide 50%" if options.enabled else "Matte: BSDF 100% / Guide 0%")
+            matte_label = "Matte: BSDF 50% / Guide 50%"
+            if method == "OPENPGL":
+                matte_label = "Matte: BSDF 75% / Guide 25%"
+            elif method == "HERO_SPATIAL":
+                matte_label = "Matte: Guide share adapts during rendering"
+            options.label(text=matte_label if options.enabled else "Matte: BSDF 100% / Guide 0%")
             options.label(text=f"Glossy2: BSDF {100 - alpha:g}% / Guide {alpha:g}%")
             if settings.glossy2_probability > 99 and options.enabled and settings.glossy2:
                 options.label(text="1% native BSDF sampling is reserved for full support", icon="INFO")
-            options.label(text="Online training: 1 valid observation per cell")
+            if method == "OPENPGL":
+                options.label(text="OpenPGL trains during rendering")
+            elif method == "HERO_SPATIAL":
+                options.label(text="HERO Spatial validates proposals during rendering")
+            else:
+                options.label(text="Online training: 1 valid observation per cell")
 
         options.label(text="Without a proposal: BSDF 100% / Guide 0%")
 
-
-class LUXCORE_RENDER_PT_hero_path_guiding_floor(RenderButtonsPanel, Panel):
-    COMPAT_ENGINES = {"LUXCORE"}
-    bl_label = "Floor Training and Diagnostics"
-    bl_parent_id = "LUXCORE_RENDER_PT_hero_path_guiding"
-    bl_options = {"DEFAULT_CLOSED"}
-
-    @classmethod
-    def poll(cls, context):
-        return LUXCORE_RENDER_PT_hero_path_guiding.poll(context)
-
-    def draw(self, context):
-        scene = context.scene
-        config = scene.luxcore.config
-        settings = config.hero_path_guiding
-        layout = self.layout
-        layout.use_property_split = True
-        layout.use_property_decorate = False
-        layout.enabled = (settings.enabled and settings.floor_only
-                          and hero_guiding_unavailable_reason(scene) is None)
+        if not settings.floor_only:
+            return
+        layout = options
         layout.prop(settings, "floor")
         layout.prop(settings, "emitter")
         layout.prop(settings, "bounds", text="Bounds (X Min, X Max, Y Min, Y Max)")

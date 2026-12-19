@@ -28,6 +28,23 @@ def hero_guiding_supported():
     return defaults.IsDefined("path.guiding.glossy2.probability")
 
 
+@lru_cache(maxsize=1)
+def hero_openpgl_supported():
+    if not hero_guiding_supported():
+        return False
+    defaults = pyluxcore.RenderConfig.GetDefaultProperties()
+    key = "path.guiding.openpgl.available"
+    return defaults.IsDefined(key) and defaults.Get(key).GetBool()
+
+
+def hero_guiding_method(scene):
+    config = scene.luxcore.config
+    settings = config.hero_path_guiding
+    if settings.floor_only or not config.ml_hero_enable or not hero_openpgl_supported():
+        return "HERO_FIXED"
+    return settings.method
+
+
 def _hero_independent_path_unavailable_reason(scene):
     config = scene.luxcore.config
     if config.engine != "PATH" or config.device != "CPU" or config.use_tiles:
@@ -108,6 +125,8 @@ def _convert_hero_path_guiding(exporter, scene, definitions, luxcore_engine):
     definitions["path.guiding.enable"] = False
     definitions["path.guiding.glossy2.enable"] = False
     definitions["path.guiding.glossy2.probability"] = settings.glossy2_probability / 100
+    if hero_openpgl_supported():
+        definitions["path.guiding.method"] = hero_guiding_method(scene)
     if not available or not settings.enabled:
         return
 
